@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Simple Chat App</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family: Arial, sans-serif;
+        background: linear-gradient(135deg, #0f172a, #1e293b);
+        color: #f8fafc;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+      }
+
+      .chat-app {
+        width: 100%;
+        max-width: 420px;
+        background: rgba(15, 23, 42, 0.95);
+        border: 1px solid #334155;
+        border-radius: 16px;
+        overflow: hidden;
+        box-shadow: 0 15px 40px rgba(0, 0, 0, 0.35);
+      }
+
+      .chat-header {
+        padding: 16px 20px;
+        background: #2563eb;
+        font-weight: bold;
+        font-size: 18px;
+      }
+
+      .messages {
+        height: 360px;
+        padding: 16px;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        background: #111827;
+      }
+
+      .message {
+        max-width: 80%;
+        padding: 10px 12px;
+        border-radius: 12px;
+        font-size: 14px;
+        line-height: 1.4;
+      }
+
+      .message.incoming {
+        background: #1f2937;
+        align-self: flex-start;
+      }
+
+      .message.outgoing {
+        background: #2563eb;
+        align-self: flex-end;
+      }
+
+      .composer {
+        display: flex;
+        padding: 12px;
+        background: #0f172a;
+        gap: 8px;
+      }
+
+      .composer input {
+        flex: 1;
+        border: none;
+        outline: none;
+        padding: 10px 12px;
+        border-radius: 999px;
+        background: #1f2937;
+        color: white;
+      }
+
+      .composer button {
+        border: none;
+        background: #2563eb;
+        color: white;
+        padding: 10px 14px;
+        border-radius: 999px;
+        cursor: pointer;
+      }
+
+      .composer button:hover {
+        background: #1d4ed8;
+      }
+
+      .typing {
+        padding: 8px 16px 0;
+        color: #94a3b8;
+        font-size: 13px;
+        font-style: italic;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="chat-app">
+      <div class="chat-header">Simple Chat</div>
+      <div class="messages" id="messages">
+      </div>
+      <div class="typing" id="typingStatus" hidden>Someone is typing...</div>
+      <form class="composer" id="chatForm">
+        <input
+          type="text"
+          id="messageInput"
+          placeholder="Type a message..."
+          autocomplete="off"
+        />
+        <button type="submit">Send</button>
+      </form>
+    </div>
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+      const socket = io();
+      const form = document.getElementById("chatForm");
+      const input = document.getElementById("messageInput");
+      const messages = document.getElementById("messages");
+      const typingStatus = document.getElementById("typingStatus");
+
+      function appendMessage(text, type = "incoming") {
+        const bubble = document.createElement("div");
+        bubble.className = `message ${type}`;
+        bubble.textContent = text;
+        messages.appendChild(bubble);
+        messages.scrollTop = messages.scrollHeight;
+      }
+
+      socket.on("server-message", (data) => {
+        appendMessage(data.message || data, "incoming");
+      });
+
+      socket.on("server-user-typing", () => {
+        typingStatus.hidden = false;
+      });
+
+      socket.on("server-user-stopped-typing", () => {
+        typingStatus.hidden = true;
+      });
+
+      input.addEventListener("input", () => {
+        if (input.value.trim()) {
+          socket.emit("user-typing");
+        } else {
+          socket.emit("user-stopped-typing");
+          typingStatus.hidden = true;
+        }
+      });
+
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          socket.emit("user-stopped-typing");
+          typingStatus.hidden = true;
+          input.value = "";
+        }
+      });
+
+      function onMessageInput(handler) {
+        form.addEventListener("submit", (event) => {
+          event.preventDefault();
+          const text = input.value.trim();
+
+          if (!text || typeof handler !== "function") return;
+
+          handler(text);
+          input.value = "";
+        });
+      }
+
+      onMessageInput((message) => {
+        socket.emit("user-stopped-typing");
+        typingStatus.hidden = true;
+        appendMessage(message, "outgoing");
+        socket.emit("user-message", message);
+      });
+    </script>
+  </body>
+</html>
